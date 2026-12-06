@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -19,6 +19,10 @@ export function verifyPassword(password, hash) {
 
 export function jakartaDate(ms = Date.now()) {
   return new Date(ms + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+export function databasePath(env = process.env, demo = false) {
+  return env.EXPO_DB || resolve('data', demo ? 'demo-en.sqlite' : 'expo.sqlite')
 }
 
 export function openDatabase(file) {
