@@ -194,8 +194,8 @@ export function createApp(db, { demo = false, secure = false } = {}) {
     if (!visitor) fail(404, 'Reward code not found.')
     const qualification = db.prepare(`
       SELECT COUNT(DISTINCT b.zone) AS total FROM checkins c
-      JOIN booths b ON b.id = c.booth_id WHERE c.visitor_id = ?
-    `).get(visitor.id)
+      JOIN booths b ON b.id = c.booth_id WHERE c.event_id = ? AND c.visitor_id = ?
+    `).get(req.event.id, visitor.id)
     if (qualification.total !== zones.length) fail(409, 'The visitor has not completed the mission.')
     const result = db.prepare('INSERT INTO rewards VALUES (?, ?) ON CONFLICT(visitor_id) DO NOTHING').run(visitor.id, Date.now())
     res.json({ redeemed: result.changes === 1 })
