@@ -1,13 +1,13 @@
 import express from 'express'
 import { resolve } from 'node:path'
 import { createApp } from './app.js'
-import { openDatabase } from './database.js'
+import { databasePath, openDatabase } from './database.js'
 
 const dev = process.argv.includes('--dev')
 const demo = process.env.EXPO_DEMO ? process.env.EXPO_DEMO === '1' : dev
 const host = process.env.HOST ?? '127.0.0.1'
 const port = Number(process.env.PORT ?? 4387)
-const db = openDatabase(process.env.EXPO_DB ?? resolve('data', demo ? 'demo-en.sqlite' : 'expo.sqlite'))
+const db = openDatabase(databasePath(process.env, demo))
 const app = createApp(db, { demo, secure: process.env.EXPO_HTTPS === '1' })
 
 if (dev) {
