@@ -251,7 +251,11 @@
   .empty-event .primary svg { color: inherit; }
   .detail-panel { margin-bottom: 15px; }
   .booth-list-row { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
-  .booth-list-row button { margin-left: auto; }
+  .booth-list-row > .button { margin-left: auto; }
+  .booth-list-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; text-align: left; }
+  .booth-list-select:hover { background: var(--raised); }
+  .booth-list-select[aria-pressed="true"] { color: var(--accent-hover); background: var(--raised); border-color: var(--accent-line); }
+  .booth-list-copy { min-width: 0; }
   .event-controls, .reward-panel { padding: 17px; }
   .event-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .report-scroll { overflow-x: auto; }

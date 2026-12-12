@@ -2,7 +2,12 @@ import { useEffect, useRef } from 'react'
 import { ArrowUpRight, Asterisk, X } from 'lucide-react'
 
 export const zones = ['Showcase', 'Workshop', 'Demo']
+export const floorSlots = [1, 2, 3, 4, 5, 6]
 export const boothNo = slot => 'B' + String(slot).padStart(2, '0')
+export const eventUrl = (event, stamp) => new URL(
+  '/event/' + event.slug + (stamp ? '/scan/' + stamp : ''),
+  window.location.origin,
+).href
 export const number = (value = 0) => new Intl.NumberFormat('en-GB').format(value)
 export const zoneClass = zone => zone.toLowerCase()
 export const dateLabel = date => new Intl.DateTimeFormat('en-GB', {
@@ -14,7 +19,7 @@ export const timeLabel = time => new Intl.DateTimeFormat('en-GB', {
 }).format(time).replace('.', ':')
 
 export async function api(path, options) {
-  const response = await fetch('/api' + path, options)
+  const response = await fetch('/api' + path, { credentials: 'same-origin', ...options })
   const result = await response.json()
   if (!response.ok) throw new Error(result.error ?? 'The request could not be completed.')
   return result
@@ -54,5 +59,5 @@ export function Notice({ message, error = false }) {
 }
 
 export function PublicLink({ event, className = 'button' }) {
-  return <a className={className} href={'/event/' + event.slug} target="_blank" rel="noreferrer">Open passport <ArrowUpRight size={16} /></a>
+  return <a className={className} href={eventUrl(event)} target="_blank" rel="noreferrer">Open passport <ArrowUpRight size={16} /></a>
 }

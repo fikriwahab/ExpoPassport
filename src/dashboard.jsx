@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import QRCode from 'qrcode'
 import { FloorPanel, Funnel, Heatmap, Routes, Summary } from './analytics'
-import { api, boothNo, Brand, dateLabel, Field, localToday, Modal, Notice, number, PublicLink, send, Status, timeLabel, zoneClass, zones } from './ui'
+import { api, boothNo, Brand, dateLabel, eventUrl, Field, floorSlots, localToday, Modal, Notice, number, PublicLink, send, Status, timeLabel, zoneClass, zones } from './ui'
 
 const navItems = [
   ['floor', 'Live floor', Map],
@@ -54,18 +54,23 @@ function Auth({ demo, onLogin }) {
 function NewEvent({ onClose, onSubmit }) {
   return <Editor title="Create event" action="Create event" onClose={onClose} onSubmit={onSubmit}>
     <Field label="Event name"><input name="name" required maxLength={75} placeholder="Campus Arts Weekend" /></Field>
-    <Field label="Venue"><input name="venue" required maxLength={85} placeholder="Balairung UI, Depok" /></Field>
-    <Field label="Date"><input name="event_date" type="date" defaultValue={localToday()} required /></Field>
+    <Field label="Location"><input name="venue" required maxLength={85} placeholder="Balairung UI, Depok" /></Field>
+    <Field label="Event date"><input name="event_date" type="date" defaultValue={localToday()} required /></Field>
   </Editor>
 }
 
 function NewBooth({ booths, onClose, onSubmit }) {
   const occupied = new Set(booths.map(item => item.slot))
+  const firstAvailable = floorSlots.find(slot => !occupied.has(slot)) ?? ''
   return <Editor title="Add booth" action="Add booth" onClose={onClose} onSubmit={form => onSubmit({ ...form, slot: Number(form.slot) })}>
     <Field label="Booth name"><input name="name" required maxLength={45} placeholder="Print Studio" /></Field>
     <div className="field-row">
-      <Field label="Zone"><select name="zone">{zones.map(zone => <option key={zone}>{zone}</option>)}</select></Field>
-      <Field label="Position"><select name="slot">{[1, 2, 3, 4, 5, 6].filter(slot => !occupied.has(slot)).map(slot => <option value={slot} key={slot}>{boothNo(slot)}</option>)}</select></Field>
+      <Field label="Zone"><select name="zone" required>{zones.map(zone => <option value={zone} key={zone}>{zone}</option>)}</select></Field>
+      <Field label="Floor slot"><select name="slot" required defaultValue={firstAvailable}>
+        {floorSlots.map(slot => <option value={slot} key={slot} disabled={occupied.has(slot)}>
+          {boothNo(slot)}{occupied.has(slot) ? ' · Occupied' : ''}
+        </option>)}
+      </select></Field>
     </div>
     <Field label="Description"><textarea name="detail" maxLength={200} rows={3} /></Field>
   </Editor>
@@ -92,11 +97,13 @@ function Editor({ title, action, onClose, onSubmit, children }) {
   </Modal>
 }
 
-function QrDialog({ href, title, detail, onClose }) {
+function QrDialog({ href, title, detail, downloadName, onClose }) {
   const [image, setImage] = useState('')
   const [notice, setNotice] = useState('')
   useEffect(() => {
     let mounted = true
+    setImage('')
+    setNotice('')
     QRCode.toDataURL(href, { width: 600, margin: 3, errorCorrectionLevel: 'M' })
       .then(value => { if (mounted) setImage(value) })
       .catch(() => { if (mounted) setNotice('Could not generate the QR. Use the link below.') })
@@ -112,24 +119,30 @@ function QrDialog({ href, title, detail, onClose }) {
   }
   return <Modal title={title} onClose={onClose}>
     <div className="qr-card"><span>{detail}</span>{image && <img src={image} width={240} height={240} alt={'QR ' + title} />}</div>
-    <Field label="QR link"><input readOnly value={href} onFocus={e => e.target.select()} /></Field>
+    <Field label="Public link"><input readOnly value={href} onFocus={e => e.target.select()} /></Field>
     <div className="action-row">
-      <button className="button" onClick={copy}><Copy size={15} />Copy</button>
-      {image && <a className="button primary" href={image} download="expo-passport-qr.png"><Download size={15} />Download PNG</a>}
+      <button className="button" onClick={copy}><Copy size={15} />Copy link</button>
+      {image && <a className="button primary" href={image} download={downloadName}><Download size={15} />Download QR</a>}
     </div>
     <Notice message={notice} />
   </Modal>
 }
 
-function Booths({ event, booths, setModal }) {
+function Booths({ event, booths, selected, onSelect, setModal }) {
   return <section className="panel detail-panel">
     <div className="panel-head"><div><h2>Booths & QR</h2><p>{booths.length} of 6 floor slots used</p></div>
       <button className="button primary" disabled={booths.length >= 6} onClick={() => setModal('booth')}><Plus size={16} />Add booth</button></div>
     <div className="booth-list">
       {booths.map(booth => <article className="booth-list-row" key={booth.id}>
-        <span className={'booth-pill ' + zoneClass(booth.zone)}>{boothNo(booth.slot)}</span>
-        <div><strong>{booth.name}</strong><small>{booth.zone}{booth.detail && ' · ' + booth.detail}</small></div>
-        <button className="button" onClick={() => setModal({ title: booth.name, detail: event.name + ' · ' + boothNo(booth.slot), path: '/event/' + event.slug + '/scan/' + booth.stamp_token })}><QrCode size={16} />View QR</button>
+        <button type="button" className="booth-list-select" aria-pressed={selected === booth.id} onClick={() => onSelect(booth.id)}>
+          <span className={'booth-pill ' + zoneClass(booth.zone)}>{boothNo(booth.slot)}</span>
+          <span className="booth-list-copy"><strong>{booth.name}</strong><small>{booth.zone}{booth.detail && ' · ' + booth.detail}</small></span>
+        </button>
+        <button className="button" onClick={() => setModal({
+          title: booth.name, detail: event.name + ' · ' + boothNo(booth.slot),
+          href: eventUrl(event, booth.stamp_token),
+          downloadName: 'expo-passport-booth-' + boothNo(booth.slot).toLowerCase() + '-qr.png',
+        })}><QrCode size={16} />View QR</button>
       </article>)}
       {!booths.length && <p className="empty-copy">Add your first booth to generate a QR.</p>}
     </div>
@@ -186,6 +199,7 @@ function EventDashboard({ event, page, setPage, setModal, refresh, onStatus }) {
   const [booths, setBooths] = useState([])
   const [error, setError] = useState('')
   const [statusBusy, setStatusBusy] = useState(false)
+  const selectedBooth = selected ?? data?.booths[0]?.id ?? booths[0]?.id
   function reload() { setPulse(value => value + 1) }
 
   useEffect(() => {
@@ -227,7 +241,9 @@ function EventDashboard({ event, page, setPage, setModal, refresh, onStatus }) {
         <div className="event-label">{feature ? <span>{feature.kind} / {feature.edition}</span> : <Status open={event.open} />}</div>
         <h1>{event.name}</h1>
         <div className="event-meta"><span><CalendarDays size={15} />{feature?.dateRange ?? dateLabel(event.event_date)}</span><span><MapPin size={15} />{event.venue}</span></div>
-      <div className="event-actions"><PublicLink event={event} /><button className="button primary" onClick={() => setModal({ title: 'Event entry QR', detail: event.name, path: '/event/' + event.slug })}><QrCode size={17} />Event QR</button></div>
+      <div className="event-actions"><PublicLink event={event} /><button className="button primary" onClick={() => setModal({
+        title: 'Event entry QR', detail: event.name, href: eventUrl(event), downloadName: 'expo-passport-event-qr.png',
+      })}><QrCode size={17} />Event QR</button></div>
       </div>
       {feature && <figure className="venue-photo"><img src={feature.image} alt={feature.alt} /><figcaption><a href={feature.source} target="_blank" rel="noreferrer">Photo · {feature.credit} ↗</a></figcaption></figure>}
     </header>
@@ -238,7 +254,7 @@ function EventDashboard({ event, page, setPage, setModal, refresh, onStatus }) {
     <Notice error message={error} />
     {page === 'floor' && data && <>
       <Summary data={data} />
-      <FloorPanel data={data} selected={selected ?? data.booths[0]?.id} onSelect={setSelected} onManage={() => setPage('booths')} />
+      <FloorPanel data={data} selected={selectedBooth} onSelect={setSelected} onManage={() => setPage('booths')} />
     </>}
     {page === 'activity' && data && <>
       <Summary data={data} />
@@ -247,7 +263,7 @@ function EventDashboard({ event, page, setPage, setModal, refresh, onStatus }) {
     </>}
     {page !== 'booths' && !data && !error && <p className="empty-copy" role="status">Loading event data…</p>}
     {page === 'booths' && <>
-      <Booths event={event} booths={booths} setModal={setModal} />
+      <Booths event={event} booths={booths} selected={selectedBooth} onSelect={setSelected} setModal={setModal} />
       <section className="panel detail-panel event-controls">
         <div><h2>Check-in settings</h2><p>Control whether visitors can open new passports and earn stamps.</p></div>
         <button className="button" onClick={changeStatus} disabled={statusBusy}>{event.open ? 'Close check-in' : 'Open check-in'}</button>
@@ -270,6 +286,8 @@ function Workspace({ organizer, onLogout, onSwitchDemo }) {
   const [refresh, setRefresh] = useState(0)
   const [booths, setBooths] = useState([])
   const [loading, setLoading] = useState(true)
+  const [eventsError, setEventsError] = useState('')
+  const [eventsAttempt, setEventsAttempt] = useState(0)
   const [switching, setSwitching] = useState(false)
   const [error, setError] = useState('')
   const event = events.find(item => item.id === active) ?? events[0]
@@ -294,13 +312,19 @@ function Workspace({ organizer, onLogout, onSwitchDemo }) {
   }
 
   useEffect(() => {
-    let live = true
-    api('/events')
-      .then(result => { if (live) setEvents(result.events) })
-      .catch(err => { if (live) setError(err.message) })
-      .finally(() => { if (live) setLoading(false) })
-    return () => { live = false }
-  }, [])
+    const controller = new AbortController()
+    setLoading(true)
+    setEventsError('')
+    api('/events', { signal: controller.signal })
+      .then(result => setEvents(result.events))
+      .catch(err => {
+        if (!controller.signal.aborted) setEventsError(err.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [organizer.id, eventsAttempt])
   async function openModal(value) {
     if (value === 'booth') {
       try {
@@ -360,14 +384,17 @@ function Workspace({ organizer, onLogout, onSwitchDemo }) {
         <EventDashboard key={event.id} event={event} page={page} setPage={setPage} setModal={openModal} refresh={refresh}
           onStatus={updated => setEvents(items => items.map(item => item.id === updated.id ? { ...item, ...updated } : item))} />
       </>}
-      {!event && <div className="empty-event">{loading ? <p role="status">Loading events…</p> : <>
+      {!event && <div className="empty-event">{loading ? <p role="status">Loading events…</p> : eventsError ? <>
+        <CalendarDays size={32} /><h1>Could not load events</h1><p role="alert">{eventsError}</p>
+        <button className="button primary" onClick={() => setEventsAttempt(value => value + 1)}>Retry</button>
+      </> : <>
         <CalendarDays size={32} /><h1>Create your first event</h1><p>Create an event to share visitor passports and booth QR codes.</p>
         <button className="button primary" onClick={() => setModal('event')}><Plus size={17} />Create event</button>
       </>}</div>}
     </main>
     {modal === 'event' && <NewEvent onClose={close} onSubmit={createEvent} />}
     {modal === 'booth' && <NewBooth booths={booths} onClose={close} onSubmit={createBooth} />}
-    {modal?.path && <QrDialog title={modal.title} detail={modal.detail} href={new URL(modal.path, window.location.origin).href} onClose={close} />}
+    {modal?.href && <QrDialog title={modal.title} detail={modal.detail} href={modal.href} downloadName={modal.downloadName} onClose={close} />}
   </div>
 }
 
